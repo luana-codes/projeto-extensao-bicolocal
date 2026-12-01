@@ -1,92 +1,126 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
 import '../modelos/bico.dart';
 import '../modelos/categoria.dart';
- 
+
+/// Erro com mensagem pronta para o usuário (regras de negócio).
+class ErroBico implements Exception {
+  const ErroBico(this.mensagem);
+
+  final String mensagem;
+
+  @override
+  String toString() => mensagem;
+}
+
+/// Acesso aos bicos e às candidaturas no Cloud Firestore.
 class ServicoBicos {
-  static final List<Bico> _bicosExemplo = [
-    Bico(
-      id: '1',
-      titulo: 'Faxina Residencial Completa',
-      categoria: Categoria.limpeza,
-      descricao: 'Limpeza completa de casa com 3 quartos, incluindo vidros.',
-      valor: 250,
-      cidade: 'Rio do Sul, SC',
-      bairro: 'Centro',
-      nomeAutor: 'Maria Souza',
-      dataPublicacao: DateTime(2026, 11, 1),
-    ),
-    Bico(
-      id: '2',
-      titulo: 'Troca de Chuveiros',
-      categoria: Categoria.reparos,
-      descricao: 'Troca de dois chuveiros elétricos. Material já comprado.',
-      valor: 180,
-      cidade: 'Rio do Sul, SC',
-      bairro: 'Budag',
-      nomeAutor: 'João Pereira',
-      dataPublicacao: DateTime(2026, 10, 31),
-    ),
-    Bico(
-      id: '3',
-      titulo: 'Capina de Terreno',
-      categoria: Categoria.jardinagem,
-      descricao: 'Capina e limpeza de terreno de 300 m².',
-      valor: 120,
-      cidade: 'Rio do Sul, SC',
-      bairro: 'Canta Galo',
-      nomeAutor: 'Carlos Lima',
-      dataPublicacao: DateTime(2026, 10, 30),
-    ),
-    Bico(
-      id: '4',
-      titulo: 'Montagem de Mesas para Festa',
-      categoria: Categoria.eventos,
-      descricao: 'Ajuda para montar e desmontar mesas em salão de festas.',
-      valor: 200,
-      cidade: 'Rio do Sul, SC',
-      bairro: 'Sumaré',
-      nomeAutor: 'Ana Ribeiro',
-      dataPublicacao: DateTime(2026, 10, 29),
-    ),
-    Bico(
-      id: '5',
-      titulo: 'Atendente para Loja',
-      categoria: Categoria.atendimento,
-      descricao: 'Atendimento ao público aos sábados, das 8h às 14h.',
-      valor: 90,
-      cidade: 'Aurora, SC',
-      bairro: 'Centro',
-      nomeAutor: 'Paulo Mendes',
-      dataPublicacao: DateTime(2026, 10, 28),
-    ),
-    Bico(
-      id: '6',
-      titulo: 'Pintura de Muro',
-      categoria: Categoria.reparos,
-      descricao: 'Pintura de muro de 20 metros. Tinta por conta do contratante.',
-      cidade: 'Rio do Sul, SC',
-      bairro: 'Jardim América',
-      nomeAutor: 'Fernanda Alves',
-      dataPublicacao: DateTime(2026, 10, 27),
-    ),
-  ];
- 
-  /// Guarda um bico novo na lista em memória.
-  /// Na Etapa 2, será trocado por uma gravação no Cloud Firestore.
-  void adicionar(Bico bico) {
-    _bicosExemplo.add(bico);
+  final FirebaseFirestore _banco = FirebaseFirestore.instance;
+  final FirebaseAuth _autenticacao = FirebaseAuth.instance;
+
+  CollectionReference<Map<String, dynamic>> get _bicos =>
+      _banco.collection('bicos');
+  CollectionReference<Map<String, dynamic>> get _candidaturas =>
+      _banco.collection('candidaturas');
+
+  String? get idUsuario => _autenticacao.currentUser?.uid;
+
+  /// Lista os bicos em tempo real, do mais recente para o mais antigo.
+  Stream<List<Bico>> listar() {
+    return _bicos
+        .orderBy('dataPublicacao', descending: true)
+        .snapshots()
+        .map(
+          (consulta) => consulta.docs
+              .map((doc) => Bico.deMapa(doc.id, doc.data()))
+              .toList(),
+        );
   }
 
-  List<Bico> listar({Categoria? categoria, String cidade = ''}) {
+  /// Filtro por categoria e cidade (feito na tela, sobre a lista recebida).
+  List<Bico> filtrar(
+    List<Bico> bicos, {
+    Categoria? categoria,
+    String cidade = '',
+  }) {
     final busca = cidade.trim().toLowerCase();
- 
-    final resultado = _bicosExemplo.where((bico) {
-      final mesmaCategoria = categoria == null || bico.categoria == categoria;
-      final mesmaCidade =
+    return bicos.where((bico) {
+      final bateCategoria = categoria == null || bico.categoria == categoria;
+      final bateCidade =
           busca.isEmpty || bico.cidade.toLowerCase().contains(busca);
-      return mesmaCategoria && mesmaCidade;
+      return bateCategoria && bateCidade;
     }).toList();
- 
-    resultado.sort((a, b) => b.dataPublicacao.compareTo(a.dataPublicacao));
-    return resultado;
+  }
+
+  /// RF04 / RN01: publica o bico com o usuário logado como autor.
+  Future<void> publicar({
+    required String titulo,
+    required Categoria categoria,
+    required String descricao,
+    required String cidade,
+    required String bairro,
+    double? valor,
+  }) async {
+    final usuario = _autenticacao.currentUser;
+    if (usuario == null) {
+      throw const ErroBico('Entre na sua conta para publicar um bico.');
+    }
+    final bico = Bico(
+      id: '',
+      idAutor: usuario.uid,
+      nomeAutor: usuario.displayName ?? 'Usuário',
+      titulo: titulo,
+      categoria: categoria,
+      descricao: descricao,
+      cidade: cidade,
+      bairro: bairro,
+      valor: valor,
+      dataPublicacao: DateTime.now(),
+    );
+    try {
+      await _bicos.add(bico.paraMapa());
+    } on FirebaseException {
+      throw const ErroBico('Não foi possível publicar. Tente novamente.');
+    }
+  }
+
+  // O código da candidatura é "idBico_idUsuario": assim só pode existir uma
+  // por pessoa em cada bico (RN03).
+  String _idCandidatura(String idBico, String idUsuario) =>
+      '${idBico}_$idUsuario';
+
+  /// Informa se o usuário logado já demonstrou interesse neste bico.
+  Future<bool> jaCandidatou(String idBico) async {
+    final uid = idUsuario;
+    if (uid == null) return false;
+    final doc = await _candidaturas.doc(_idCandidatura(idBico, uid)).get();
+    return doc.exists;
+  }
+
+  /// RF06: registra o interesse, respeitando RN02 e RN03.
+  Future<void> candidatar(Bico bico) async {
+    final uid = idUsuario;
+    if (uid == null) {
+      throw const ErroBico('Entre na sua conta para demonstrar interesse.');
+    }
+    // RN02: o autor não pode se candidatar ao próprio bico.
+    if (bico.idAutor == uid) {
+      throw const ErroBico('Você não pode se candidatar ao seu próprio bico.');
+    }
+    // RN03: apenas uma candidatura por bico.
+    if (await jaCandidatou(bico.id)) {
+      throw const ErroBico('Você já demonstrou interesse neste bico.');
+    }
+    try {
+      await _candidaturas.doc(_idCandidatura(bico.id, uid)).set({
+        'idBico': bico.id,
+        'idUsuario': uid,
+        'nomeUsuario': _autenticacao.currentUser?.displayName ?? 'Usuário',
+        'data': Timestamp.now(),
+      });
+    } on FirebaseException {
+      throw const ErroBico('Não foi possível registrar. Tente novamente.');
+    }
   }
 }
