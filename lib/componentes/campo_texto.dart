@@ -16,6 +16,7 @@ class CampoTexto extends StatefulWidget {
     this.formatadores,
     this.raio = 12,
     this.aoMudar,
+    this.linhas = 1,
   });
  
   final TextEditingController controlador;
@@ -27,6 +28,7 @@ class CampoTexto extends StatefulWidget {
   final List<TextInputFormatter>? formatadores;
   final double raio;
   final ValueChanged<String>? aoMudar;
+  final int linhas;
  
   @override
   State<CampoTexto> createState() => _EstadoCampoTexto();
@@ -51,6 +53,8 @@ class _EstadoCampoTexto extends State<CampoTexto> {
       inputFormatters: widget.formatadores,
       validator: widget.validador,
       onChanged: widget.aoMudar,
+      minLines: widget.linhas,
+      maxLines: widget.linhas,
       decoration: InputDecoration(
         hintText: widget.dica,
         hintStyle: EstilosTexto.dicaCampo,

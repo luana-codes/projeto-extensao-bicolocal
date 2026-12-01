@@ -12,6 +12,14 @@ class Icones {
  
   static const localizacao = Icons.location_on_outlined;
   static const semResultados = Icons.search_off;
+  static const autor = Icons.person_outline;
+  static const data = Icons.calendar_today_outlined;
+  static const bairro = Icons.map_outlined;
+
+  // Formulário de publicação
+  static const titulo = Icons.title;
+  static const descricao = Icons.notes;
+  static const valor = Icons.attach_money;
  
   static IconData daCategoria(Categoria categoria) {
     return switch (categoria) {

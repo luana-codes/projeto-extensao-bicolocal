@@ -5,11 +5,15 @@ import '../componentes/campo_texto.dart';
 import '../componentes/cartao_bico.dart';
 import '../componentes/filtro_categorias.dart';
 import '../componentes/logotipo.dart';
+import '../modelos/bico.dart';
 import '../modelos/categoria.dart';
+import '../servicos/servico_autenticacao.dart';
 import '../servicos/servico_bicos.dart';
 import '../tema/cores.dart';
 import '../tema/estilos_texto.dart';
 import '../tema/icones.dart';
+import 'tela_detalhe_bico.dart';
+import 'tela_publicar_bico.dart';
 
 class TelaListaBicos extends StatefulWidget {
   const TelaListaBicos({super.key});
@@ -36,8 +40,55 @@ class _EstadoTelaListaBicos extends State<TelaListaBicos> {
       ..showSnackBar(SnackBar(content: Text(texto)));
   }
 
+  void _abrirDetalhe(Bico bico) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (contexto) => TelaDetalheBico(bico: bico),
+      ),
+    );
+  }
+
+  Future<void> _abrirPublicar() async {
+    final publicou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (contexto) => const TelaPublicarBico()),
+    );
+    if (publicou == true && mounted) {
+      setState(() {}); // recarrega a lista com o bico novo
+      _mostrarMensagem('Bico publicado com sucesso!');
+    }
+  }
+
+  Future<void> _abrirPerfil() async {
+    final autenticacao = ServicoAutenticacao();
+    final sair = await showDialog<bool>(
+      context: context,
+      builder: (contexto) => AlertDialog(
+        title: const Text('Minha conta'),
+        content: Text(
+          '${autenticacao.nomeUsuario}\n${autenticacao.emailUsuario}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(contexto).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(contexto).pop(true),
+            child: const Text('Sair da conta'),
+          ),
+        ],
+      ),
+    );
+    // Ao sair, o main.dart volta sozinho para a tela de login.
+    if (sair == true) await autenticacao.sair();
+  }
+
   void _selecionarAba(int indice) {
-    if (indice != 0) {
+    if (indice == 3) {
+      _abrirPublicar(); // ícone do lápis
+    } else if (indice == 2) {
+      _abrirPerfil(); // ícone da pessoa
+    } else if (indice != 0) {
       _mostrarMensagem('Esta tela será desenvolvida nas próximas etapas.');
     }
   }
@@ -66,9 +117,7 @@ class _EstadoTelaListaBicos extends State<TelaListaBicos> {
                               const SizedBox(height: 16),
                           itemBuilder: (contexto, indice) => CartaoBico(
                             bico: bicos[indice],
-                            aoTocar: () => _mostrarMensagem(
-                              'Os detalhes do bico serão criados na próxima tela.',
-                            ),
+                            aoTocar: () => _abrirDetalhe(bicos[indice]),
                           ),
                         ),
                 ),

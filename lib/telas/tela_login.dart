@@ -6,7 +6,7 @@ import '../componentes/campo_texto.dart';
 import '../componentes/logotipo.dart';
 import '../tema/cores.dart';
 import '../tema/estilos_texto.dart';
-import 'tela_lista_bicos.dart';
+import '../servicos/servico_autenticacao.dart';
 
 class TelaLogin extends StatefulWidget {
   const TelaLogin({super.key});
@@ -80,26 +80,61 @@ class _EstadoTelaLogin extends State<TelaLogin> {
       ..showSnackBar(SnackBar(content: Text(texto)));
   }
 
-  void _abrirListaDeBicos() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (contexto) => const TelaListaBicos()),
+  final _autenticacao = ServicoAutenticacao();
+  bool _carregando = false;
+
+  /// Executa uma chamada ao Firebase mostrando o indicador de carregamento
+  /// e transformando os erros em mensagens para o usuário.
+  Future<void> _executar(Future<void> Function() acao) async {
+    if (_carregando) return;
+    setState(() => _carregando = true);
+    try {
+      await acao();
+    } on ErroAutenticacao catch (erro) {
+      if (mounted) _mostrarMensagem(erro.mensagem);
+    } catch (_) {
+      if (mounted) {
+        _mostrarMensagem('Não foi possível concluir. Tente novamente.');
+      }
+    } finally {
+      if (mounted) setState(() => _carregando = false);
+    }
+  }
+
+  // Ao autenticar, o main.dart troca esta tela pela lista de bicos.
+  Future<void> _entrar() async {
+    if (!_formularioLogin.currentState!.validate()) return;
+    await _executar(
+      () => _autenticacao.entrar(
+        email: _loginEmail.text,
+        senha: _loginSenha.text,
+      ),
     );
   }
- 
-  void _entrar() {
-  if (_formularioLogin.currentState!.validate()) {
-    _abrirListaDeBicos();
-  }
-}
 
-void _cadastrar() {
-  if (_formularioCadastro.currentState!.validate()) {
-    _abrirListaDeBicos();
+  Future<void> _cadastrar() async {
+    if (!_formularioCadastro.currentState!.validate()) return;
+    await _executar(
+      () => _autenticacao.cadastrar(
+        nome: _nome.text,
+        email: _email.text,
+        senha: _senha.text,
+        cidade: _cidade.text,
+        telefone: _telefone.text,
+      ),
+    );
   }
-}
- 
-  void _esqueceuSenha() {
-    _mostrarMensagem('Recuperação de senha prevista para as próximas etapas.');
+
+  Future<void> _esqueceuSenha() async {
+    final email = _loginEmail.text.trim();
+    if (email.isEmpty) {
+      _mostrarMensagem('Digite seu e-mail no campo acima para recuperar a senha.');
+      return;
+    }
+    await _executar(() async {
+      await _autenticacao.recuperarSenha(email);
+      if (mounted) _mostrarMensagem('Enviamos um link de recuperação para $email.');
+    });
   }
 
 //Estrutura da tela
@@ -114,6 +149,7 @@ void _cadastrar() {
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
                 children: [
+                  if (_carregando) const LinearProgressIndicator(),
                   const Logotipo(),
                   const SizedBox(height: 20),
                   const Text(

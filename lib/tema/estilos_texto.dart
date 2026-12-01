@@ -50,6 +50,11 @@ class EstilosTexto {
     color: Cores.azul,
   );
 
+  // Detalhe e publicação do bico
+  static const secao = TextStyle(fontSize: 14, fontWeight: FontWeight.w700);
+
+  static const corpo = TextStyle(fontSize: 15, height: 1.5);
+
   static const chip = TextStyle(fontSize: 12);
 
   static const chipSelecionado = TextStyle(

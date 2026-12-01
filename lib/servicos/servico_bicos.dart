@@ -70,6 +70,12 @@ class ServicoBicos {
     ),
   ];
  
+  /// Guarda um bico novo na lista em memória.
+  /// Na Etapa 2, será trocado por uma gravação no Cloud Firestore.
+  void adicionar(Bico bico) {
+    _bicosExemplo.add(bico);
+  }
+
   List<Bico> listar({Categoria? categoria, String cidade = ''}) {
     final busca = cidade.trim().toLowerCase();
  
