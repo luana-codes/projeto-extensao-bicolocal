@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../componentes/botao_arredondado.dart';
 import '../modelos/bico.dart';
+import '../servicos/servico_bicos.dart';
 import '../tema/cores.dart';
 import '../tema/estilos_texto.dart';
 import '../tema/icones.dart';
@@ -16,7 +17,26 @@ class TelaDetalheBico extends StatefulWidget {
 }
 
 class _EstadoTelaDetalheBico extends State<TelaDetalheBico> {
+  final _servico = ServicoBicos();
   bool _interesseRegistrado = false;
+  bool _salvando = false;
+
+  // RN02: o autor não se candidata ao próprio bico.
+  bool get _ehAutor => widget.bico.idAutor == _servico.idUsuario;
+
+  @override
+  void initState() {
+    super.initState();
+    _carregarInteresse();
+  }
+
+  // RN03: descobre se já existe candidatura (vale mesmo após reabrir o app).
+  Future<void> _carregarInteresse() async {
+    try {
+      final ja = await _servico.jaCandidatou(widget.bico.id);
+      if (mounted) setState(() => _interesseRegistrado = ja);
+    } catch (_) {}
+  }
 
   void _mostrarMensagem(String texto) {
     ScaffoldMessenger.of(context)
@@ -24,17 +44,29 @@ class _EstadoTelaDetalheBico extends State<TelaDetalheBico> {
       ..showSnackBar(SnackBar(content: Text(texto)));
   }
 
-  void _demonstrarInteresse() {
-    // RN03: o usuário só pode se candidatar uma vez ao mesmo bico.
+  Future<void> _demonstrarInteresse() async {
+    if (_ehAutor) {
+      _mostrarMensagem('Você não pode se candidatar ao seu próprio bico.');
+      return;
+    }
     if (_interesseRegistrado) {
       _mostrarMensagem('Você já demonstrou interesse neste bico.');
       return;
     }
-    // TODO (Etapa 2): gravar a candidatura no Cloud Firestore.
-    setState(() => _interesseRegistrado = true);
-    _mostrarMensagem(
-      'Interesse registrado! ${widget.bico.nomeAutor} poderá entrar em contato.',
-    );
+    if (_salvando) return;
+    setState(() => _salvando = true);
+    try {
+      await _servico.candidatar(widget.bico);
+      if (!mounted) return;
+      setState(() => _interesseRegistrado = true);
+      _mostrarMensagem(
+        'Interesse registrado! ${widget.bico.nomeAutor} poderá entrar em contato.',
+      );
+    } on ErroBico catch (erro) {
+      if (mounted) _mostrarMensagem(erro.mensagem);
+    } finally {
+      if (mounted) setState(() => _salvando = false);
+    }
   }
 
   void _chamarNoWhatsApp() {
@@ -82,10 +114,16 @@ class _EstadoTelaDetalheBico extends State<TelaDetalheBico> {
                   Text(bico.descricao, style: EstilosTexto.corpo),
                   const SizedBox(height: 28),
                   BotaoArredondado(
-                    texto: _interesseRegistrado
-                        ? 'Interesse registrado'
-                        : 'Tenho interesse',
-                    cor: _interesseRegistrado ? Cores.turquesa : Cores.azul,
+                    texto: _ehAutor
+                        ? 'Este é o seu bico'
+                        : _interesseRegistrado
+                            ? 'Interesse registrado'
+                            : 'Tenho interesse',
+                    cor: _ehAutor
+                        ? Cores.textoSecundario
+                        : _interesseRegistrado
+                            ? Cores.turquesa
+                            : Cores.azul,
                     aoPressionar: _demonstrarInteresse,
                   ),
                   const SizedBox(height: 12),

@@ -26,6 +26,8 @@ class _EstadoTelaListaBicos extends State<TelaListaBicos> {
   final _servico = ServicoBicos();
   final _cidade = TextEditingController(text: 'Rio do Sul, SC');
 
+  late final Stream<List<Bico>> _bicos = _servico.listar();
+
   Categoria? _categoria; // nulo = "Todos"
 
   @override
@@ -53,7 +55,6 @@ class _EstadoTelaListaBicos extends State<TelaListaBicos> {
       MaterialPageRoute(builder: (contexto) => const TelaPublicarBico()),
     );
     if (publicou == true && mounted) {
-      setState(() {}); // recarrega a lista com o bico novo
       _mostrarMensagem('Bico publicado com sucesso!');
     }
   }
@@ -95,8 +96,6 @@ class _EstadoTelaListaBicos extends State<TelaListaBicos> {
 
   @override
   Widget build(BuildContext context) {
-    final bicos = _servico.listar(categoria: _categoria, cidade: _cidade.text);
-
     return Scaffold(
       body: SafeArea(
         child: Align(
@@ -108,18 +107,40 @@ class _EstadoTelaListaBicos extends State<TelaListaBicos> {
               children: [
                 _construirCabecalho(),
                 Expanded(
-                  child: bicos.isEmpty
-                      ? _construirListaVazia()
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                          itemCount: bicos.length,
-                          separatorBuilder: (contexto, indice) =>
-                              const SizedBox(height: 16),
-                          itemBuilder: (contexto, indice) => CartaoBico(
-                            bico: bicos[indice],
-                            aoTocar: () => _abrirDetalhe(bicos[indice]),
+                  child: StreamBuilder<List<Bico>>(
+                    stream: _bicos,
+                    builder: (contexto, instantaneo) {
+                      if (instantaneo.hasError) {
+                        return const Center(
+                          child: Text(
+                            'Não foi possível carregar os bicos.',
+                            style: EstilosTexto.subtitulo,
                           ),
+                        );
+                      }
+                      if (!instantaneo.hasData) {
+                        return const Center(
+                          child: CircularProgressIndicator(),
+                        );
+                      }
+                      final bicos = _servico.filtrar(
+                        instantaneo.data!,
+                        categoria: _categoria,
+                        cidade: _cidade.text,
+                      );
+                      if (bicos.isEmpty) return _construirListaVazia();
+                      return ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                        itemCount: bicos.length,
+                        separatorBuilder: (contexto, indice) =>
+                            const SizedBox(height: 16),
+                        itemBuilder: (contexto, indice) => CartaoBico(
+                          bico: bicos[indice],
+                          aoTocar: () => _abrirDetalhe(bicos[indice]),
                         ),
+                      );
+                    },
+                  ),
                 ),
               ],
             ),

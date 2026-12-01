@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../componentes/botao_arredondado.dart';
 import '../componentes/campo_texto.dart';
-import '../modelos/bico.dart';
 import '../modelos/categoria.dart';
 import '../servicos/servico_bicos.dart';
 import '../tema/cores.dart';
@@ -60,25 +59,28 @@ class _EstadoTelaPublicarBico extends State<TelaPublicarBico> {
 
   // ---------- Ação ----------
 
-  void _publicar() {
-    if (!_formulario.currentState!.validate()) return;
+  bool _salvando = false;
 
-    final bico = Bico(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      titulo: _titulo.text.trim(),
-      categoria: _categoria!,
-      descricao: _descricao.text.trim(),
-      valor: _converterValor(_valor.text),
-      cidade: _cidade.text.trim(),
-      bairro: _bairro.text.trim(),
-      // TODO (Etapa 2): usar o nome do usuário autenticado.
-      nomeAutor: 'Você',
-      dataPublicacao: DateTime.now(),
-    );
-
-    // TODO (Etapa 2): gravar no Cloud Firestore em vez de guardar em memória.
-    ServicoBicos().adicionar(bico);
-    Navigator.of(context).pop(true);
+  Future<void> _publicar() async {
+    if (_salvando || !_formulario.currentState!.validate()) return;
+    setState(() => _salvando = true);
+    try {
+      await ServicoBicos().publicar(
+        titulo: _titulo.text.trim(),
+        categoria: _categoria!,
+        descricao: _descricao.text.trim(),
+        valor: _converterValor(_valor.text),
+        cidade: _cidade.text.trim(),
+        bairro: _bairro.text.trim(),
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } on ErroBico catch (erro) {
+      if (!mounted) return;
+      setState(() => _salvando = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(erro.mensagem)));
+    }
   }
 
   // ---------- Estrutura da tela ----------
@@ -159,6 +161,7 @@ class _EstadoTelaPublicarBico extends State<TelaPublicarBico> {
                       ),
                     ),
                     const SizedBox(height: 8),
+                    if (_salvando) const LinearProgressIndicator(),
                     BotaoArredondado(
                       texto: 'Publicar bico',
                       cor: Cores.azul,
